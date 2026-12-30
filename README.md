@@ -1,0 +1,80 @@
+<p align="center"><img src="docs/images/banner.svg" width="100%" alt="Rusty Markdown Editor: Write, preview and export Markdown documents"></p>
+<h1 align="center"><img src="docs/images/icon.svg" width="40" height="40" align="middle" alt=""> Rusty Markdown Editor</h1>
+<p align="center"><a href="#windows-downloads">Install</a> &middot; <a href="#work-with-a-document">Work with a document</a> &middot; <a href="#keyboard-shortcuts">Shortcuts</a> &middot; <a href="#privacy-and-limits">Privacy</a> &middot; <a href="#build">Build</a> &middot; <a href="https://github.com/rusty-win-tools/MarkdownEditor/blob/main/docs/images/icon.ico?raw=true">Windows icon</a></p>
+
+Edit one local Markdown file at a time, with an independent source pane, live reading pane and navigable outline. Files stay ordinary UTF-8 text; there is no project, account or document database.
+
+## Windows downloads
+
+Sign in to GitHub with access to this repository. Check **Settings > System > About > System type** if you're unsure which file to use.
+
+| Your PC | Installer | Portable |
+| --- | --- | --- |
+| Intel or AMD (x64) | [Install x64](https://github.com/rusty-win-tools/MarkdownEditor/releases/latest/download/MarkdownEditor-windows-x64.msi) | [x64 ZIP](https://github.com/rusty-win-tools/MarkdownEditor/releases/latest/download/MarkdownEditor-windows-x64.zip) |
+| Windows on Arm (ARM64) | [Install ARM64](https://github.com/rusty-win-tools/MarkdownEditor/releases/latest/download/MarkdownEditor-windows-arm64.msi) | [ARM64 ZIP](https://github.com/rusty-win-tools/MarkdownEditor/releases/latest/download/MarkdownEditor-windows-arm64.zip) |
+
+- **Installer:** Close the app before updating. Run the MSI, then open **Rusty Markdown Editor** from Start. It installs for your account only. Uninstall in **Settings > Apps** without removing your data or portable copies.
+- **Portable:** Extract the ZIP to a folder and run `MarkdownEditor.exe`. No setup is required.
+
+The [latest release](https://github.com/rusty-win-tools/MarkdownEditor/releases/latest) includes standalone executables and checksums.
+To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt`.
+
+No administrator privileges are required. Use Windows 10 or 11 with a current OpenGL-capable graphics driver.
+
+Start typing, use **Open**, drop a file onto the window or pass a single path to `MarkdownEditor.exe`. Only one instance runs at a time.
+
+## Work with a document
+
+- In **Split view**, write on the left and read on the right. Choose **Source** or **Preview** for more space. **Outline** jumps to a heading in the source. The sidebar can be collapsed, and the theme switch works in both sizes.
+- Select text for bold, emphasis, strikethrough, inline code or a link. The link tool selects `https://` so you can paste a destination. Heading, quote and list tools operate on whole lines. **Insert** adds fenced code, a table or a rule.
+- **Find** highlights a literal match. Use **Aa** for case-sensitive matching. **Replace** and **Replace all** use literal replacement text, not regular expressions. Undo is available in the source editor.
+- **Save** writes the current file. **Save as** changes the working path. A dot and an asterisk indicate unsaved changes. New, open, drop, reload and close offer save, discard and cancel when necessary. A failed open leaves the previous document intact.
+- **Reload** reads the file from disk. Saving checks the actual bytes for outside edits or deletion, stages a sibling file and asks before replacing an unexpected version. Choose another name to preserve both. This is not a live file watcher or a collaborative editor; avoid simultaneous writers.
+- **Export HTML** writes a separate, self-contained `.html` or `.htm` from the current text, including unsaved edits. It does **not** mark the source saved.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+N / Ctrl+O | New / open |
+| Ctrl+S / Ctrl+Shift+S | Save / save as |
+| Ctrl+E | Export HTML |
+| Ctrl+F / Ctrl+H | Find / replace |
+| F3 / Shift+F3 / Esc | Next / previous / dismiss find |
+| Ctrl+Shift+B / Ctrl+I / Ctrl+K | Bold / italic / link |
+| Ctrl+1, Ctrl+2, Ctrl+3 | Heading levels 1–3 |
+| Ctrl+Z / Ctrl+Y | Undo / redo |
+| F6 / Ctrl+P / Ctrl+B | Cycle views / toggle preview / toggle sidebar |
+
+## Privacy and limits
+
+Editing, preview and export are offline. Raw HTML is shown as text, images become alt text, and only absolute HTTP(S) web links without embedded credentials are interactive. In the app, click a link to review and copy it or explicitly open it in your default browser. Following a link in the app or exported HTML can contact a website. Preview never retrieves remote resources. This is CommonMark with tables, task lists and strikethrough, not a browser or a Markdown extension runtime.
+
+Open/save `.md`, `.markdown`, `.mdown`, `.mkd` and `.txt` files up to **512 KiB**. UTF-8 BOM and line endings are retained; mixed endings round-trip unchanged until an edit, then use the predominant style shown in the status bar. Editing is in memory until you save. No crash-recovery copy or history of your text is maintained. Appearance and the session lock live in `%LOCALAPPDATA%\Rusty\MarkdownEditor`. Atomic replacement needs write access to the containing folder. Symbolic links, binary input and UTF-16 files are not supported.
+
+Live rendering is bounded (5,000 blocks, 50,000 parser events, 64 table columns and 2 MiB of expanded link targets). A complex file can still be edited, saved or exported. HTML output is limited to 8 MiB. No content is silently truncated to fit a file limit.
+
+## Build
+
+Use current stable Rust with the MSVC toolchain, Visual Studio C++ Build Tools, Windows SDK (including `rc.exe`) and PowerShell. Install the Rust target and MSVC libraries for the selected architecture. From this folder:
+
+```powershell
+cargo test --locked
+.\release.ps1 -Architecture x64
+.\release.ps1 -Architecture arm64
+```
+
+The release script checks formatting and lints, runs native tests (cross-compiles tests for the other architecture), and creates the portable packages under `dist`.
+
+### Build the Windows installer
+
+From the repository root in PowerShell 7.3 or later, with the .NET 8 SDK or newer:
+
+```powershell
+.\release.ps1 -Architecture x64
+.\installer\build.ps1 -Architecture x64
+```
+
+Use `arm64` in both commands for Windows on Arm. The installer script restores WiX 5.0.2
+in a temporary folder and checks the packaged executable against the ZIP before writing
+the MSI to `dist`.
