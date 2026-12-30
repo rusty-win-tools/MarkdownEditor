@@ -54,6 +54,22 @@ Open/save `.md`, `.markdown`, `.mdown`, `.mkd` and `.txt` files up to **512 KiB*
 
 Live rendering is bounded (5,000 blocks, 50,000 parser events, 64 table columns and 2 MiB of expanded link targets). A complex file can still be edited, saved or exported. HTML output is limited to 8 MiB. No content is silently truncated to fit a file limit.
 
+## Worksets and offline guide
+
+Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
+saved worksets and the built-in guide. Press Enter to open the first matching page.
+Choose **Build**, add pages in the order you use them, rearrange the steps and
+save a named workset. Reopen it under **Saved** and choose a step to go there.
+Press **Ctrl+Alt+J** again to pick up at the next step. A step changes the view;
+it never automatically runs a command. Up to 24 worksets are stored locally in
+`worksets.txt` alongside appearance settings.
+
+To reuse inputs, drop them into the app first. **Attach last drop** adds up to
+64 local paths to a draft. Saving records the paths in plain text, not the files
+or unsaved changes. Review the list and use **Open inputs in this view** to send
+it through the normal drop handler. Existing format and item limits still apply.
+Removing a workset never removes source files.
+
 ## Build
 
 Use current stable Rust with the MSVC toolchain, Visual Studio C++ Build Tools, Windows SDK (including `rc.exe`) and PowerShell. Install the Rust target and MSVC libraries for the selected architecture. From this folder:
