@@ -6,7 +6,7 @@ Edit one local Markdown file at a time, with an independent source pane, live re
 
 ## Windows downloads
 
-Sign in to GitHub with access to this repository. Check **Settings > System > About > System type** if you're unsure which file to use.
+Choose the download that matches **Settings > System > About > System type**. No GitHub account is required.
 
 | Your PC | Installer | Portable |
 | --- | --- | --- |
@@ -17,7 +17,9 @@ Sign in to GitHub with access to this repository. Check **Settings > System > Ab
 - **Portable:** Extract the ZIP to a folder and run `MarkdownEditor.exe`. No setup is required.
 
 The [latest release](https://github.com/rusty-win-tools/MarkdownEditor/releases/latest) includes standalone executables and checksums.
-To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt`.
+To verify an MSI, ZIP or EXE, open PowerShell in your download folder and run
+`Get-FileHash .\MarkdownEditor-windows-x64.msi -Algorithm SHA256`, replacing the filename with yours.
+Compare the hash with the entry for that filename in `SHA256SUMS.txt` from the same release.
 
 No administrator privileges are required. Use Windows 10 or 11 with a current OpenGL-capable graphics driver.
 
@@ -53,6 +55,22 @@ Editing, preview and export are offline. Raw HTML is shown as text, images becom
 Open/save `.md`, `.markdown`, `.mdown`, `.mkd` and `.txt` files up to **512 KiB**. UTF-8 BOM and line endings are retained; mixed endings round-trip unchanged until an edit, then use the predominant style shown in the status bar. Editing is in memory until you save. No crash-recovery copy or history of your text is maintained. Appearance and the session lock live in `%LOCALAPPDATA%\Rusty\MarkdownEditor`. Atomic replacement needs write access to the containing folder. Symbolic links, binary input and UTF-16 files are not supported.
 
 Live rendering is bounded (5,000 blocks, 50,000 parser events, 64 table columns and 2 MiB of expanded link targets). A complex file can still be edited, saved or exported. HTML output is limited to 8 MiB. No content is silently truncated to fit a file limit.
+
+## Worksets and offline guide
+
+Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
+saved worksets and the built-in guide. Press Enter to open the first matching page.
+Choose **Build**, add pages in the order you use them, rearrange the steps and
+save a named workset. Reopen it under **Saved** and choose a step to go there.
+Press **Ctrl+Alt+J** again to pick up at the next step. A step changes the view;
+it never automatically runs a command. Up to 24 worksets are stored locally in
+`worksets.txt` alongside appearance settings.
+
+To reuse inputs, drop them into the app first. **Attach last drop** adds up to
+64 local paths to a draft. Saving records the paths in plain text, not the files
+or unsaved changes. Review the list and use **Open inputs in this view** to send
+it through the normal drop handler. Existing format and item limits still apply.
+Removing a workset never removes source files.
 
 ## Build
 
