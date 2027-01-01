@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
@@ -10,17 +11,79 @@ namespace RustyPreview;
 
 public sealed partial class MainWindow
 {
+    private readonly TextBox headingFilter = new() { PlaceholderText = "Filter headings", MaxLength = 256 };
+    private readonly Border outlineTable = new() { Style = StyleFor("Card") };
+    private readonly Border outlineEmpty = new();
+    private readonly List<(string Name, int Level, int Line, int Start)> headings = [];
+    private string? outlineError;
+
+    private FrameworkElement OutlinePage()
+    {
+        AutomationProperties.SetName(headingFilter, "Filter headings");
+        headingFilter.TextChanged += (_, _) => ShowOutline();
+        headingFilter.KeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Escape) return;
+            headingFilter.Text = "";
+            e.Handled = true;
+        };
+        outline.ItemContainerStyle = StyleFor("ResultItem");
+        outlineInfo.VerticalAlignment = VerticalAlignment.Center;
+        var header = RustyUi.Inset(OutlineRow("Level", "Heading", "Line"));
+        header.Padding = new Thickness(12, 7, 14, 7);
+        outlineTable.Child = Layout(1, header, outline);
+        return Layout(1, RustyUi.Pair(headingFilter, outlineInfo, 540, .8),
+            new Grid { Children = { outlineTable, outlineEmpty } });
+    }
+
+    private static Grid OutlineRow(string level, string name, string line, int depth = 0)
+    {
+        var heading = RustyUi.Cell(name, muted: depth == 0);
+        if (depth is 1 or 2) heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        heading.Margin = new Thickness(Math.Max(0, depth - 1) * 14, 0, 0, 0);
+        return RustyUi.Cells((RustyUi.Cell(level, muted: true), .75), (heading, 5),
+            (RustyUi.Cell(line, numeric: true, muted: true), .8));
+    }
+
+    private void ShowOutline()
+    {
+        if (hostIndex != 1) return;
+        outline.Items.Clear();
+        string filter = headingFilter.Text.Trim();
+        foreach (var heading in headings)
+        {
+            if (!heading.Name.Contains(filter, StringComparison.CurrentCultureIgnoreCase)) continue;
+            var item = new ListViewItem
+            {
+                Tag = heading.Start,
+                Content = OutlineRow($"H{heading.Level}", heading.Name, $"{heading.Line:N0}", heading.Level)
+            };
+            AutomationProperties.SetName(item, $"Heading {heading.Level}, {heading.Name}, line {heading.Line}");
+            outline.Items.Add(item);
+        }
+        int shown = outline.Items.Count;
+        headingFilter.IsEnabled = headings.Count > 0;
+        outlineTable.Visibility = ShowIf(shown != 0);
+        outlineEmpty.Visibility = ShowIf(shown == 0);
+        outlineInfo.Text = shown == 0 ? FileName : $"{shown:N0} of {headings.Count:N0}  ·  Choose a heading to jump to its source.";
+        ToolTipService.SetToolTip(outlineInfo, path ?? FileName);
+        if (shown != 0) return;
+        outlineEmpty.Child = outlineError != null
+            ? RustyUi.Empty("\uE7BA", "Outline unavailable", outlineError)
+            : headings.Count == 0
+                ? RustyUi.Empty("\uE8FD", "No headings yet", "Use Format in the editor or start a line with # followed by a space.")
+                : RustyUi.Empty("\uE721", "No matching headings", "Clear the filter with Esc or try a different phrase.");
+    }
+
     private void EmptyPreview()
     {
         reader.Children.Clear();
-        reader.Children.Add(Heading("Live preview"));
-        reader.Children.Add(new TextBlock
-        {
-            Text = "Write a heading with # or use the Format menu. Images appear as alt text. Links are never loaded automatically.",
-            TextWrapping = TextWrapping.Wrap
-        });
+        var prompt = RustyUi.Empty("\uE70F", "Start with a heading",
+            "Type # and a space or use Format. This preview shows images as alt text and never loads links automatically.");
+        prompt.Style = StyleFor("Inset");
+        reader.Children.Add(prompt);
         words.Text = "0 words";
-        outlineInfo.Text = "Add headings to navigate this document.";
+        ShowOutline();
     }
 
     private async Task RefreshAsync()
@@ -29,38 +92,39 @@ public sealed partial class MainWindow
         long version = revision;
         var page = await CallAsync(new { op = "render", text = SourceText });
         if (version != revision) return;
-        outline.Items.Clear();
+        headings.Clear();
+        outlineError = null;
         reader.Children.Clear();
         if (page.TryGetProperty("unavailable", out var reason))
         {
-            outlineInfo.Text = "Outline unavailable for this document.";
+            outlineError = reason.ToString();
             words.Text = "Source only";
-            reader.Children.Add(new TextBlock { Text = reason.ToString(), TextWrapping = TextWrapping.Wrap });
+            reader.Children.Add(RustyUi.Empty("\uE7BA", "Preview unavailable", outlineError));
+            ShowOutline();
             return;
         }
         var blocks = page.GetProperty("blocks");
         if (blocks.GetArrayLength() == 0) { EmptyPreview(); return; }
         foreach (var heading in page.GetProperty("headings").EnumerateArray())
         {
-            int level = heading.GetProperty("level").GetInt32();
-            var name = Label(heading.GetProperty("name").ToString());
-            name.Margin = new Thickness((level - 1) * 18, 8, 0, 8);
-            outline.Items.Add(new ListViewItem
-            {
-                Tag = heading.GetProperty("start").GetInt32(), HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Content = Row(Caption($"H{level}"), name, Caption($"Line {heading.GetProperty("line")}"))
-            });
+            headings.Add((heading.GetProperty("name").ToString(), heading.GetProperty("level").GetInt32(),
+                heading.GetProperty("line").GetInt32(), heading.GetProperty("start").GetInt32()));
         }
-        words.Text = $"{page.GetProperty("words")} words  ·  {outline.Items.Count} headings";
-        outlineInfo.Text = outline.Items.Count == 0 ? "Add a heading to navigate this document." : "Choose a heading to jump to its source.";
+        int count = page.GetProperty("words").GetInt32();
+        words.Text = $"{count:N0} {(count == 1 ? "word" : "words")}  ·  {headings.Count:N0} {(headings.Count == 1 ? "heading" : "headings")}";
+        ShowOutline();
         var links = page.GetProperty("links");
         int next = 0;
-        var more = new Button { Content = "Show more paragraphs" };
+        var more = new Button();
         void Append()
         {
             int end = Math.Min(next + 200, blocks.GetArrayLength());
             while (next < end) reader.Children.Add(BlockView(blocks[next++], links));
-            if (next < blocks.GetArrayLength()) reader.Children.Add(more);
+            if (next < blocks.GetArrayLength())
+            {
+                more.Content = $"Show more  ·  {blocks.GetArrayLength() - next:N0} blocks left";
+                reader.Children.Add(more);
+            }
         }
         more.Click += (_, _) => { reader.Children.Remove(more); Append(); };
         Append();
@@ -70,7 +134,11 @@ public sealed partial class MainWindow
     {
         FrameworkElement child;
         if (block.TryGetProperty("rule", out _))
-            child = new Border { Height = 1, Background = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] };
+            child = new Border
+            {
+                Style = StyleFor("Card"), Padding = new Thickness(0), CornerRadius = new CornerRadius(0),
+                BorderThickness = new Thickness(0, 1, 0, 0)
+            };
         else if (block.TryGetProperty("rows", out var rows))
             child = Table(rows, block.GetProperty("align"), links);
         else
@@ -81,17 +149,27 @@ public sealed partial class MainWindow
             if (block.TryGetProperty("heading", out var heading))
             {
                 text.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-                text.FontSize = heading.GetInt32() switch { 1 => 28, 2 => 24, 3 => 21, _ => 18 };
+                text.FontSize = heading.GetInt32() switch { 1 => 24, 2 => 21, 3 => 19, _ => 17 };
                 text.Margin = new Thickness(0, 8, 0, 2);
             }
             if (block.TryGetProperty("code", out var code))
             {
                 text.FontFamily = new FontFamily("Consolas");
                 text.FontSize = 14;
-                var box = new StackPanel { Spacing = 6 };
-                if (code.ToString().Length > 0) box.Children.Add(Caption(code.ToString()));
-                box.Children.Add(text);
-                child = Card(box);
+                var copy = IconButton("\uE8C8", "Copy code");
+                copy.Click += async (_, _) => await GuardAsync(() =>
+                {
+                    var data = new DataPackage();
+                    data.SetText(string.Concat(block.GetProperty("spans").EnumerateArray().Select(s => s.GetProperty("text").ToString())));
+                    Clipboard.SetContent(data);
+                    Notify("Code copied.", InfoBarSeverity.Success);
+                    return Task.CompletedTask;
+                });
+                var language = RustyUi.Cell(code.ToString().Length == 0 ? "Code" : code.ToString(), muted: true);
+                child = RustyUi.Inset(new StackPanel { Spacing = 4, Children =
+                {
+                    Row(new FontIcon { Glyph = "\uE943", FontSize = 14 }, language, copy), text
+                } });
             }
             else child = text;
         }
@@ -100,9 +178,9 @@ public sealed partial class MainWindow
         if (depth == 0 && !quote) return child;
         return new Border
         {
+            Style = StyleFor("Card"), Background = null, CornerRadius = new CornerRadius(0),
             Child = child, Margin = new Thickness(depth * 14, 0, 0, 0), Padding = new Thickness(quote ? 10 : 0, 0, 0, 0),
-            BorderThickness = new Thickness(quote ? 3 : 0, 0, 0, 0),
-            BorderBrush = (Brush)Application.Current.Resources["PreviewAccent"]
+            BorderThickness = new Thickness(quote ? 3 : 0, 0, 0, 0)
         };
     }
 
@@ -141,8 +219,8 @@ public sealed partial class MainWindow
             Text = "Opening this link leaves the editor and can contact a website. Check the address first.",
             TextWrapping = TextWrapping.Wrap
         });
-        details.Children.Add(new ScrollViewer { MaxHeight = 200, Content = new TextBlock
-            { Text = url.AbsoluteUri, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true } });
+        details.Children.Add(RustyUi.Inset(new ScrollViewer { MaxHeight = 200, Content = new TextBlock
+            { Text = url.AbsoluteUri, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true } }));
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, Title = "Review web link", Content = details,
@@ -173,8 +251,11 @@ public sealed partial class MainWindow
                 row.EnumerateArray().Select(cell => string.Concat(cell.EnumerateArray().Select(s => s.GetProperty("text").ToString()))))));
             return new TextBlock { Text = lines, FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
         }
-        var grid = new Grid { ColumnSpacing = 16, RowSpacing = 8 };
-        for (int c = 0; c < columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var grid = new Grid { RowSpacing = 2 };
+        for (int c = 0; c < columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 72 });
+        var header = new Border { Style = StyleFor("Inset"), Padding = new Thickness(0) };
+        Grid.SetColumnSpan(header, Math.Max(columns, 1));
+        grid.Children.Add(header);
         int r = 0;
         foreach (var row in rows.EnumerateArray())
         {
@@ -183,10 +264,13 @@ public sealed partial class MainWindow
             {
                 var cell = SpanText(row[c], links);
                 cell.MaxWidth = 300;
+                cell.FontSize = 14;
+                cell.Margin = new Thickness(10, 6, 10, 6);
                 cell.TextAlignment = align[c].ToString() switch
                 {
                     "Right" => TextAlignment.Right, "Center" => TextAlignment.Center, _ => TextAlignment.Left
                 };
+                if (cell.TextAlignment == TextAlignment.Right) Typography.SetNumeralAlignment(cell, FontNumeralAlignment.Tabular);
                 if (r == 0) cell.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
                 Grid.SetRow(cell, r);
                 Grid.SetColumn(cell, c);
