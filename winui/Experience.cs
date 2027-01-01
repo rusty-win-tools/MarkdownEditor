@@ -25,13 +25,12 @@ public sealed partial class MainWindow
     private readonly TextBlock outlineInfo = Caption("");
     private readonly ListView outline = new() { IsItemClickEnabled = true, SelectionMode = ListViewSelectionMode.None };
     private readonly ComboBox view = new() { MinWidth = 110 };
-    private readonly StackPanel reader = new() { Spacing = 12, Padding = new Thickness(0, 4, 12, 12) };
+    private readonly StackPanel reader = new() { Spacing = 12, MaxWidth = 820, Padding = new Thickness(2, 2, 12, 12) };
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private readonly TextBox query = new() { PlaceholderText = "Find in source", MaxLength = 256 };
     private readonly TextBox replacement = new() { PlaceholderText = "Replace with", MaxLength = 1024 };
     private readonly CheckBox matchCase = new() { Content = "Match case" };
     private readonly TextBlock hits = Caption("");
-    private readonly Grid panes = new() { ColumnSpacing = 14 };
     private readonly StackPanel finder = new() { Spacing = 6, Visibility = Visibility.Collapsed };
     private string? path;
     private string original = "", encoding = "UTF-8  ·  LF";
@@ -41,13 +40,6 @@ public sealed partial class MainWindow
     private string SourceText => Normalize(source.Text);
     private string FileName => path == null ? "Untitled.md" : Path.GetFileName(path);
     private static string Normalize(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
-
-    private static StackPanel Tools(params FrameworkElement[] buttons)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        foreach (var item in buttons) row.Children.Add(item);
-        return row;
-    }
 
     private static Grid Layout(int fill, params FrameworkElement[] elements)
     {
@@ -83,7 +75,8 @@ public sealed partial class MainWindow
     private void BuildPages()
     {
         AutomationProperties.SetName(source, "Markdown source");
-        AutomationProperties.SetName(view, "View");
+        AutomationProperties.SetName(view, "Editor view");
+        ToolTipService.SetToolTip(view, "Cycle views (F6) or toggle preview (Ctrl+P)");
         AutomationProperties.SetName(query, "Find in source");
         AutomationProperties.SetName(replacement, "Replacement text");
         AutomationProperties.SetName(outline, "Document headings");
@@ -117,7 +110,7 @@ public sealed partial class MainWindow
         view.Items.Add("Source");
         view.Items.Add("Preview");
         view.SelectedIndex = 0;
-        var commands = Tools(
+        var commands = RustyUi.Toolbar(
             ActionButton("New", () => LockedAsync(() => LoadAsync("new"))),
             ActionButton("Open", () => LockedAsync(() => LoadAsync("open"))),
             ActionButton("Save", () => LockedAsync(() => WriteAsync(false, false)), true),
@@ -126,8 +119,8 @@ public sealed partial class MainWindow
                 ("Export HTML…", () => WriteAsync(true, true))));
 
         Task Format(string kind) => ToolAsync("format", kind);
-        var toolbar = Tools(Tool("\uE8DD", "Bold", () => Format("bold")),
-            Tool("\uE8DB", "Italic", () => Format("italic")), Tool("\uE71B", "Link", () => Format("link")),
+        var toolbar = RustyUi.Toolbar(Tool("\uE8DD", "Bold (Ctrl+Shift+B)", () => Format("bold")),
+            Tool("\uE8DB", "Italic (Ctrl+I)", () => Format("italic")), Tool("\uE71B", "Link (Ctrl+K)", () => Format("link")),
             Menu("Format", ("Heading 1", () => Format("h1")), ("Heading 2", () => Format("h2")),
                 ("Heading 3", () => Format("h3")), ("Remove heading", () => Format("plain")),
                 ("Strikethrough", () => Format("strike")), ("Inline code", () => Format("code")),
@@ -135,29 +128,51 @@ public sealed partial class MainWindow
                 ("Numbered list", () => Format("numbers")), ("Task list", () => Format("tasks"))),
             Menu("Insert", ("Code block", () => Format("fence")), ("Table", () => Format("table")),
                 ("Horizontal rule", () => Format("rule"))),
-            Tool("\uE721", "Find and replace", ShowFindAsync));
-        file.Margin = new Thickness(12, 0, 4, 0);
-        finder.Children.Add(Row(matchCase, query, Tools(hits, Tool("\uE70E", "Previous match", () => ToolAsync("find", back: true)),
-            Tool("\uE70D", "Next match", () => ToolAsync("find")), Tool("\uE711", "Close find", HideFindAsync))));
-        finder.Children.Add(Row(new TextBlock(), replacement, Tools(
-            ActionButton("Replace", () => LockedAsync(() => ToolAsync("replace"))),
-            ActionButton("Replace all", () => LockedAsync(() => ToolAsync("replaceAll"))))));
-        panes.ColumnDefinitions.Add(new ColumnDefinition());
-        panes.ColumnDefinitions.Add(new ColumnDefinition());
-        panes.Children.Add(source);
-        var preview = Card(new ScrollViewer { Content = reader });
-        Grid.SetColumn(preview, 1);
-        panes.Children.Add(preview);
-        var page = Layout(2, Row(toolbar, file, view), finder, panes, Row(details, new TextBlock(), words));
-        AddPage("Editor", "\uE70F", page, commands: commands);
-        AddPage("Outline", "\uE8FD", Layout(1, outlineInfo, Card(outline)), RefreshAsync);
-        view.SelectionChanged += (_, _) =>
+            Tool("\uE721", "Find and replace (Ctrl+F)", ShowFindAsync));
+        var document = Row(new FontIcon { Glyph = "\uE8A5", FontSize = 15 }, file, view);
+        hits.Margin = new Thickness(0, 8, 0, 0);
+        var findTools = RustyUi.Toolbar(
+            Tool("\uE70E", "Previous match (Shift+F3)", () => ToolAsync("find", back: true)),
+            Tool("\uE70D", "Next match (F3)", () => ToolAsync("find")), matchCase, hits);
+        var replaceTools = RustyUi.Toolbar(ActionButton("Replace", () => LockedAsync(() => ToolAsync("replace"))),
+            ActionButton("Replace all", () => LockedAsync(() => ToolAsync("replaceAll"))),
+            Tool("\uE711", "Close find (Esc)", HideFindAsync));
+        finder.Children.Add(RustyUi.Inset(RustyUi.Pair(
+            new StackPanel { Spacing = 6, Children = { query, findTools } },
+            new StackPanel { Spacing = 6, Children = { replacement, replaceTools } }, 560, 1.18)));
+
+        var controls = new ScrollViewer { Content = Layout(-1, RustyUi.Pair(toolbar, document, 640, 1.2), finder) };
+        var previewScroll = new ScrollViewer { Content = reader };
+        AutomationProperties.SetName(previewScroll, "Rendered Markdown");
+        var preview = Card(previewScroll);
+        var panes = new Grid
         {
+            RowDefinitions = { new RowDefinition(), new RowDefinition() },
+            ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition() },
+            Children = { source, preview }
+        };
+        words.TextAlignment = TextAlignment.Right;
+        words.TextWrapping = details.TextWrapping = TextWrapping.Wrap;
+        var page = Layout(1, controls, panes, RustyUi.Cells((details, 1.2), (words, 1)));
+        page.SizeChanged += (_, e) => controls.MaxHeight = Math.Max(50, e.NewSize.Height - 162);
+        AddPage("Editor", "\uE70F", page, commands: commands);
+        AddPage("Outline", "\uE8FD", OutlinePage(), RefreshAsync);
+        void FitPanes()
+        {
+            bool split = view.SelectedIndex == 0;
+            bool stack = split && panes.ActualWidth < 680 && panes.ActualHeight >= 320;
             source.Visibility = ShowIf(view.SelectedIndex != 2);
             preview.Visibility = ShowIf(view.SelectedIndex != 1);
-            panes.ColumnDefinitions[0].Width = new GridLength(view.SelectedIndex == 2 ? 0 : 1, GridUnitType.Star);
-            panes.ColumnDefinitions[1].Width = new GridLength(view.SelectedIndex == 1 ? 0 : 1, GridUnitType.Star);
-        };
+            Grid.SetColumn(preview, split && !stack ? 1 : 0);
+            Grid.SetRow(preview, stack ? 1 : 0);
+            panes.ColumnDefinitions[1].Width = new GridLength(split && !stack ? 1 : 0, GridUnitType.Star);
+            panes.RowDefinitions[1].Height = new GridLength(stack ? 1 : 0, GridUnitType.Star);
+            panes.ColumnSpacing = split && !stack ? 12 : 0;
+            panes.RowSpacing = stack ? 12 : 0;
+        }
+        FitPanes();
+        view.SelectionChanged += (_, _) => FitPanes();
+        panes.SizeChanged += (_, _) => FitPanes();
         outline.ItemClick += (_, e) =>
         {
             if (e.ClickedItem is not ListViewItem { Tag: int start }) return;
@@ -310,6 +325,7 @@ public sealed partial class MainWindow
             source.Select(0, 0);
             revision++;
             finder.Visibility = Visibility.Collapsed;
+            if (action != "reload") headingFilter.Text = "";
             Status();
         }
         finally { loading = false; }
