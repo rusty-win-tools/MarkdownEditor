@@ -61,6 +61,13 @@ Open/save `.md`, `.markdown`, `.mdown`, `.mkd` and `.txt` files up to **512 KiB*
 
 Live rendering is bounded (5,000 blocks, 50,000 parser events, 64 table columns and 2 MiB of expanded link targets). A complex file can still be edited, saved or exported. HTML output is limited to 8 MiB. No content is silently truncated to fit a file limit.
 
+## App updates
+
+**App updates > Check for updates** compares this copy with the latest stable release on GitHub.
+Turn on **Check automatically** for daily checks while the app is open and an in-app notice for each new version.
+Checks are optional and off by default. They request only this app's public release address, never upload
+your files or install anything. Check preferences and results are saved locally.
+
 ## Worksets and offline guide
 
 Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
